@@ -10,3 +10,11 @@ else()
 endif()
 
 add_executable(arsenal src/arsenal.cpp)
+add_library(model src/weapon.cpp)
+target_include_directories(model PUBLIC src)
+target_link_libraries(arsenal PRIVATE model)
+
+enable_testing()
+add_executable(weapon_test tests/weapon_test.cpp)
+target_link_libraries(weapon_test PRIVATE model)
+add_test(NAME weapons COMMAND weapon_test)

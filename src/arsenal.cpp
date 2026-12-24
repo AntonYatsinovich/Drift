@@ -1,30 +1,21 @@
-#include <iomanip>
+#include "weapon.hpp"
+
+#include <fstream>
 #include <iostream>
-#include <sstream>
-#include <string>
 
-struct Weapon {
-    std::string name;
-    int shots;
-    int damage;
-    float cooldown;
-};
-
-Weapon parseWeapon(const std::string &line) {
-    std::istringstream input(line);
-    std::string type;
-    Weapon gun{};
-    input >> type >> std::quoted(gun.name) >> gun.shots >> gun.damage >> gun.cooldown;
-    return gun;
-}
-
-void printWeapon(std::ostream &out, const Weapon &gun) {
-    out << gun.name << " | " << gun.shots << " x " << gun.damage << " | " << gun.cooldown << " с\n";
-}
-
-int main() {
-    std::string line;
-    while (std::getline(std::cin, line)) {
-        printWeapon(std::cout, parseWeapon(line));
+int main(int argc, char **argv) {
+    try {
+        std::ifstream file;
+        if (argc > 1) {
+            file.open(argv[1]);
+            if (!file)
+                throw std::runtime_error("не удалось открыть файл");
+        }
+        for (const auto &gun : Arsenal::read(argc > 1 ? file : std::cin))
+            std::cout << gun.name << " | " << gun.shots << " x " << gun.damage << " | "
+                      << gun.cooldown << " с\n";
+    } catch (const std::exception &error) {
+        std::cerr << "Ошибка: " << error.what() << '\n';
+        return 1;
     }
 }
