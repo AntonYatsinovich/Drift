@@ -56,11 +56,31 @@ struct Sector {
     std::vector<Rock> rocks;
 };
 
+enum class EnemyType { Hunter, Gunner, Lancer, Sniper, Bomber, Flagship };
+
 struct Enemy {
     Vec pos;
-    bool gunner;
+    EnemyType type;
     int hp;
     float reload = 1, flash = 0;
+    int maxHp = hp;
+    float orbit = 1;
+    Vec lockedAim{};
+    float warning = 0, charge = 0;
+    int volleys = 0;
+
+    bool isBoss() const { return type == EnemyType::Flagship; }
+    bool enraged() const { return isBoss() && hp * 2 <= maxHp; }
+    float radius() const { return isBoss() ? 36.f : 16.f; }
+    int bounty() const;
+};
+
+/// Удар по неподвижной зоне. Внешняя окружность показывает радиус поражения.
+struct Strike {
+    Vec pos;
+    float radius;
+    static constexpr float delay = .85f;
+    float timer = delay;
 };
 
 struct Shot {
@@ -100,17 +120,23 @@ class Game {
     std::vector<Weapon> weapons;
     std::array<Module, 3> offers{};
     float time = 0;
+    static constexpr float waveDuration = 22;
+    int wave = 1;
+    float waveTime = 0;
+    bool bossWave() const { return wave % 5 == 0; }
     int mined = 0, kills = 0;
     std::map<Cell, Sector> sectors;
     std::array<Cell, 9> nearby{};
     std::vector<Enemy> enemies;
     std::vector<Shot> shots;
+    std::vector<Strike> strikes;
     std::vector<Spark> sparks;
     std::vector<Popup> popups;
 
   private:
     std::mt19937 rng;
-    float spawnTimer = 5;
+    float spawnTimer = 4;
+    int group = 0;
     float random(float low, float high);
     void loadSectors();
     void populate(Sector &sector, Cell id);
@@ -118,8 +144,14 @@ class Game {
     void pilot(const Controls &controls);
     void fire();
     void updateEnemies();
+    void nextWave();
+    void spawnGroup();
+    void spawn(EnemyType type, float angle);
+    Vec steer(Enemy &enemy, Vec delta);
+    void volley(const Enemy &enemy, Vec aim, int count, float spread, float speed);
     void updateSector(Sector &sector);
     void updateShots();
+    void updateStrikes();
     void updateEffects();
     void burst(Vec pos, int count);
     void hurt(Vec source);

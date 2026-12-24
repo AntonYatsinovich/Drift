@@ -10,7 +10,7 @@ else()
 endif()
 
 add_executable(arsenal src/arsenal.cpp)
-add_library(model src/weapon.cpp src/game.cpp)
+add_library(model src/weapon.cpp src/game.cpp src/combat.cpp)
 target_include_directories(model PUBLIC src)
 target_link_libraries(arsenal PRIVATE model)
 
@@ -25,6 +25,10 @@ target_link_libraries(profile_parser PRIVATE model)
 add_executable(game_test tests/game_test.cpp)
 target_link_libraries(game_test PRIVATE model)
 add_test(NAME simulation COMMAND game_test)
+
+add_executable(combat_test tests/combat_test.cpp)
+target_link_libraries(combat_test PRIVATE model)
+add_test(NAME waves COMMAND combat_test)
 
 option(BUILD_GAME "Build the raylib window" ON)
 if(BUILD_GAME)

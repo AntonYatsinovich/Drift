@@ -20,7 +20,7 @@ void combat() {
     for (int i = 0; i < 18; ++i)
         game.tick({});
     CHECK(game.mined == 1 && game.ship.xp == 12 && rocks.size() == 2);
-    game.enemies.push_back({{0, 80}, false, 1});
+    game.enemies.push_back({{0, 80}, EnemyType::Hunter, 1});
     for (int i = 0; i < 30; ++i)
         game.tick({{}, {0, 1}, true});
     CHECK(game.mode == Mode::Upgrade && game.kills == 1);
@@ -76,7 +76,7 @@ void death() {
 
 void shooter() {
     auto game = emptyWorld();
-    game.enemies.push_back({{280, 0}, true, 4, 0});
+    game.enemies.push_back({{280, 0}, EnemyType::Gunner, 4, 0});
     game.tick({});
     CHECK(game.shots.size() == 1 && game.shots.front().hostile);
     for (int i = 0; i < 140; ++i)

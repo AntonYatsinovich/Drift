@@ -16,7 +16,7 @@ Game::Game(std::vector<Weapon> guns, unsigned seed) : weapons(std::move(guns)), 
     if (weapons.empty())
         throw std::invalid_argument("Пустой арсенал");
     loadSectors();
-    enemies.push_back({{540, -224}, false, 3});
+    enemies.push_back({{540, -224}, EnemyType::Hunter, 3});
 }
 
 float Game::random(float low, float high) {
@@ -122,39 +122,6 @@ void Game::hurt(Vec source) {
         mode = Mode::Dead;
 }
 
-void Game::updateEnemies() {
-    spawnTimer -= step;
-    const float threat = std::min(1.f, time / 210 + ship.pos.length() / 25000);
-    if (spawnTimer <= 0 && enemies.size() < 15) {
-        spawnTimer = 5.f - 3.65f * threat;
-        bool gunner = random(0, 1) < .45f;
-        enemies.push_back({ship.pos + direction(random(0, tau)) * 790, gunner,
-                           (gunner ? 4 : 3) + int(threat * 5)});
-    }
-    for (auto &enemy : enemies) {
-        Vec delta = ship.pos - enemy.pos;
-        float range = delta.length();
-        Vec heading = delta.unit();
-        enemy.flash -= step;
-        enemy.reload -= step;
-        Vec velocity = heading * (92 + threat * 90);
-        if (enemy.gunner) {
-            velocity =
-                heading * std::clamp(range - 270, -120.f, 145.f) + Vec{-heading.y, heading.x} * 66;
-            if (range < 520 && enemy.reload <= 0) {
-                shots.push_back({enemy.pos, heading * 267, 1, true, 2.4f});
-                enemy.reload = 2.1f - threat * .65f;
-            }
-        }
-        enemy.pos = enemy.pos + velocity * step;
-        if (range < 30) {
-            hurt(enemy.pos);
-            enemy.pos = enemy.pos - heading * 54;
-        }
-    }
-    removeIf(enemies, [this](const Enemy &enemy) { return !touches(enemy.pos, ship.pos, 1550); });
-}
-
 void Game::reward(Vec pos, int amount) {
     amount += ship.xpBonus;
     ship.xp += amount;
@@ -174,7 +141,7 @@ void Game::updateShots() {
             continue;
         }
         for (auto &enemy : enemies) {
-            if (enemy.hp <= 0 || !touches(shot.pos, enemy.pos, 21))
+            if (enemy.hp <= 0 || !touches(shot.pos, enemy.pos, enemy.radius() + 3))
                 continue;
             shot.life = 0;
             enemy.hp -= shot.damage;
@@ -182,7 +149,12 @@ void Game::updateShots() {
             burst(shot.pos, 4);
             if (enemy.hp <= 0) {
                 ++kills;
-                reward(enemy.pos, enemy.gunner ? 18 : 14);
+                reward(enemy.pos, enemy.bounty());
+                if (enemy.isBoss()) {
+                    burst(enemy.pos, 48);
+                    nextWave();
+                    spawnTimer = 4; // После флагмана даём время собрать корабль.
+                }
             }
             break;
         }
@@ -307,6 +279,7 @@ void Game::tick(const Controls &controls) {
     pilot(controls);
     updateEnemies();
     updateShots();
+    updateStrikes();
     for (auto id : nearby)
         updateSector(sectors.at(id));
     removeIf(shots, [](const Shot &shot) { return shot.life <= 0; });

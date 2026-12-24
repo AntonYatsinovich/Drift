@@ -14,6 +14,22 @@ void snapshot(const View &view, const Game &game, Screen screen, const char *fil
     if (!ok)
         throw std::runtime_error(filename);
 }
+// Контрольный кадр позднего боя с заранее заданной расстановкой.
+void battle(const View &view, Game game) {
+    game.time = 136;
+    game.wave = 10;
+    game.ship.level = 15;
+    game.ship.velocity = {185, 35};
+    game.enemies = {{{286, -103}, EnemyType::Flagship, 360, 0},
+                    {{-330, -110}, EnemyType::Lancer, 13, 0},
+                    {{-220, 235}, EnemyType::Gunner, 12, 0},
+                    {{390, 187}, EnemyType::Hunter, 12},
+                    {{-465, 67}, EnemyType::Bomber, 18, 0}};
+    game.enemies.front().hp = 155;
+    for (int i = 0; i < 32; ++i)
+        game.tick({{1, 0}, {286, -103}, true});
+    snapshot(view, game, Screen::Playing, "build/battle.png");
+}
 } // namespace
 
 int main() {
@@ -24,6 +40,7 @@ int main() {
         std::ifstream input("data/weapons.txt");
         Game game(Arsenal::read(input), 42);
         snapshot(view, game, Screen::Menu, "build/menu.png");
+        battle(view, game);
         for (int i = 0; i < 154; ++i)
             game.tick({{}, {1, 0}, true});
         snapshot(view, game, Screen::Playing, "build/flight.png");

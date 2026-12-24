@@ -40,96 +40,88 @@ string clockText(float time) {
 }
 
 void stars(Vec camera) {
-    for (int i = 0; i < 220; ++i) {
-        float speed = .13f + .09f * (i % 4);
+    for (int i = 0; i < 94; ++i) {
+        float speed = .15f + .11f * (i % 3);
         float x = std::fmod(i * 389.31f - camera.x * speed, 1280.f);
         float y = std::fmod(i * i * 17.17f - camera.y * speed, 720.f);
-        Vec p{x < 0 ? x + 1280 : x, y < 0 ? y + 720 : y};
-        if (i % 21 == 0)
-            plus(p, 2.7f, dim, 1);
-        else
-            DrawCircleV(v(p), .6f + .24f * (i % 4), i % 3 ? faint : soft);
+        DrawCircleV({x < 0 ? x + 1280 : x, y < 0 ? y + 720 : y}, i % 3 ? .85f : 1.15f,
+                    i % 3 ? faint : dim);
     }
 }
 
 void shipArt(Vec p, float angle, float scale, float thrust) {
-    float w = scale > 1 ? 2.5f : 2;
-    path(p, angle, scale,
-         {{-13, -5}, {-5, -5}, {4, -8}, {21, 0}, {4, 8}, {-5, 5}, {-13, 5}, {-13, -5}}, w, WHITE);
-    path(p, angle, scale, {{-6, -5}, {-17, -14}, {-6, -14}, {10, -5}}, w, WHITE);
-    path(p, angle, scale, {{-6, 5}, {-17, 14}, {-6, 14}, {10, 5}}, w, WHITE);
-    path(p, angle, scale, {{1, -3}, {9, 0}, {1, 3}, {1, -3}}, 1.4f, WHITE);
-    if (thrust > 0) {
-        path(p, angle, scale, {{-16, -3}, {-16 - thrust, 0}, {-16, 3}}, w, WHITE);
-        for (float dy : {-10, 10})
-            path(p, angle, scale, {{-18, dy}, {-22 - thrust * .72f, dy}}, 1.4f, soft);
-    }
+    path(p, angle, scale, {{19, 0}, {-14, -12}, {-8, 0}, {-14, 12}, {19, 0}}, 2.5f, WHITE);
+    if (thrust > 1)
+        path(p, angle, scale, {{-14, -4}, {-14 - thrust, 0}, {-14, 4}}, 1.8f, soft);
 }
 
 void rockArt(Vec p, float angle, float r, float flash) {
-    Vec points[12];
-    float weight = r > 80 ? 2.6f : 1.75f;
-    for (int i = 0; i < 12; ++i) {
+    constexpr int sides = 9;
+    Vec points[sides];
+    for (int i = 0; i < sides; ++i) {
         float jitter = std::sin(r * 2.7f + i * 16.43f + i * i);
-        points[i] = p + direction(angle + tau * i / 12) * (r * (.94f + .135f * jitter));
+        points[i] = p + direction(angle + tau * i / sides) * (r * (.96f + .14f * jitter));
     }
-    for (int i = 0; i < 12; ++i) {
-        Vec b = points[(i + 1) % 12];
-        DrawTriangle(v(p), v(b), v(points[i]), flash > 0 ? soft : BLACK);
-        line(points[i], b, weight, soft);
-    }
-    if (r > 26) {
-        Vec a = p + (points[2] - p) * .62f;
-        line(points[1], a, 1.3f, dim);
-        line(a, points[4], 1.3f, dim);
-        line(points[7], p + (points[8] - p) * .72f, 1.3f, dim);
-    }
-    if (r > 80) {
-        Vec a = p + (points[8] - p) * .72f;
-        line(a, points[10], 1.5f, dim);
-        line(a, p + (points[6] - p) * .46f, 1.5f, dim);
-        for (int i = 1; i < 13; ++i) {
-            float t = i / 14.f;
-            line(points[1] * (1 - t) + points[2] * t,
-                 points[1] * (1 - t) + points[2] * t + direction(angle + 4.4f) * (t * r * .27f), 1,
-                 dim);
-        }
+    for (int i = 0; i < sides; ++i) {
+        Vec b = points[(i + 1) % sides];
+        DrawTriangle(v(p), v(b), v(points[i]), flash > 0 ? faint : BLACK);
+        line(points[i], b, r > 80 ? 2.5f : 1.5f, flash > 0 ? WHITE : soft);
     }
 }
 
-void enemyArt(Vec p, float a, bool gunner, float flash) {
-    Color c = flash > 0 ? dim : WHITE;
-    if (gunner) {
-        DrawPolyLinesEx(v(p), 6, 17, a * 360 / tau, 2, c);
-        ring(p, 8, c, 2);
-        path(p, a, 1, {{10, -5}, {24, -5}, {24, 5}, {10, 5}}, 2, c);
-        for (int i = 0; i < 3; i++) {
-            Vec u = direction(a + tau * (i + .5f) / 3);
-            line(p + u * 19, p + u * 24, 2, c);
-        }
-    } else {
-        for (float side : {-1, 1})
-            path(p, a, 1,
-                 {{19, side * 13},
-                  {-6, side * 17},
-                  {-18, 0},
-                  {-4, 0},
-                  {3, side * 8},
-                  {19, side * 13}},
-                 2, c);
-        DrawPoly(v(p + direction(a) * 4), 4, 5, a * 360 / tau, c);
+void warningLine(Vec p, const Enemy &enemy) {
+    const bool ram = enemy.type == EnemyType::Lancer;
+    const Vec u = enemy.lockedAim;
+    const float length = ram ? 500 : 1600;
+    Color ink = enemy.warning < .2f ? WHITE : dim;
+    for (float t = 24; t < length; t += ram ? 25 : 16)
+        line(p + u * t, p + u * (t + (ram ? 16 : 8)), ram ? 2 : 1.35f, ink);
+    if (ram)
+        path(p + u * length, u.angle(), 1, {{-12, -8}, {0, 0}, {-12, 8}}, 2, ink);
+}
+
+void enemyArt(Vec p, Vec delta, const Enemy &enemy) {
+    float a = (enemy.warning > 0 || enemy.charge > 0 ? enemy.lockedAim : delta).angle();
+    Color ink = enemy.flash > 0 ? dim : WHITE;
+    switch (enemy.type) {
+    case EnemyType::Hunter:
+        path(p, a, 1, {{16, 0}, {-10, -14}, {-10, 14}, {16, 0}}, 2, ink);
+        DrawCircleV(v(p), 3, ink);
+        break;
+    case EnemyType::Gunner:
+        path(p, a, 1, {{18, 0}, {0, -14}, {-18, 0}, {0, 14}, {18, 0}}, 2, ink);
+        ring(p, 4, ink, 2);
+        break;
+    case EnemyType::Lancer:
+        for (float offset : {-9, 3})
+            path(p + direction(a) * offset, a, 1, {{-4, -13}, {14, 0}, {-4, 13}}, 2.5f, ink);
+        if (enemy.charge > 0)
+            line(p - direction(a) * 18, p - direction(a) * 53, 2, dim);
+        break;
+    case EnemyType::Sniper:
+        path(p, a, 1, {{21, 0}, {-8, -10}, {-15, 0}, {-8, 10}, {21, 0}}, 2, ink);
+        path(p, a, 1, {{-2, -15}, {-2, 15}}, 2, ink);
+        break;
+    case EnemyType::Bomber:
+        DrawPolyLinesEx(v(p), 4, 19, 45, 2, ink);
+        path(p, 0, 1, {{-6, -6}, {6, 6}}, 2, ink);
+        path(p, 0, 1, {{-6, 6}, {6, -6}}, 2, ink);
+        break;
+    case EnemyType::Flagship:
+        for (float scale : {1.f, .72f})
+            path(p, a, scale, {{41, 0}, {-23, -35}, {-23, 35}, {41, 0}}, 2.5f, ink);
+        if (enemy.enraged())
+            DrawPoly(v(p), 3, 10, a * 360 / tau, ink);
+        else
+            ring(p, 7, ink, 2);
+        break;
     }
 }
 
-void stationArt(Vec p, bool used, float time) {
+void stationArt(Vec p, bool used) {
     Color c = used ? faint : WHITE;
-    plus(p, 10, c, 4);
-    DrawPolyLinesEx(v(p), 8, 24, 22.5f, 1.8f, c);
-    if (!used)
-        for (int i = 0; i < 4; i++) {
-            float start = i * 90 + time * 25;
-            DrawRing(v(p), 34, 35.6f, start, start + 52, 14, dim);
-        }
+    plus(p, 10, c, 3);
+    ring(p, 23, c);
 }
 
 void title() {
@@ -264,15 +256,31 @@ void View::world(const Game &game) const {
             if (p.x > -64 && p.y > -64 && p.x < 1344 && p.y < 784)
                 rockArt(p, rock.angle, rock.radius, rock.flash);
         }
-        stationArt(project(sector.station), sector.used, game.time);
+        stationArt(project(sector.station), sector.used);
+    }
+    for (const auto &strike : game.strikes) {
+        Vec p = project(strike.pos);
+        if (strike.timer > 0) {
+            ring(p, strike.radius, soft, 1.8f);
+            ring(p, std::max(2.f, strike.radius * strike.timer / Strike::delay), dim, 1.3f);
+            path(p, 0, 1, {{-6, -6}, {6, 6}}, 2, WHITE);
+            path(p, 0, 1, {{-6, 6}, {6, -6}}, 2, WHITE);
+        } else {
+            DrawCircleV(v(p), strike.radius, Fade(WHITE, .28f + strike.timer * 1.7f));
+            ring(p, strike.radius, WHITE, 2);
+        }
     }
     for (const auto &enemy : game.enemies)
-        enemyArt(project(enemy.pos), (ship.pos - enemy.pos).angle(), enemy.gunner, enemy.flash);
+        if (enemy.warning > 0)
+            warningLine(project(enemy.pos), enemy);
+    for (const auto &enemy : game.enemies)
+        enemyArt(project(enemy.pos), ship.pos - enemy.pos, enemy);
     for (const auto &shot : game.shots) {
         Vec p = project(shot.pos);
         if (shot.hostile) {
-            ring(p, 6, WHITE, 2);
-            DrawCircleV(v(p), 2, WHITE);
+            ring(p, 5, WHITE, 2);
+            if (shot.velocity.length() > 600)
+                line(p, p - shot.velocity.unit() * 24, 2, soft);
         } else
             line(p, p - shot.velocity.unit() * 14, shot.damage >= 5 ? 4 : 2.5f, WHITE);
     }
@@ -310,7 +318,8 @@ void radar(const Game &game) {
     for (auto &enemy : game.enemies) {
         Vec d = enemy.pos - game.ship.pos;
         if (d.length() < 1300)
-            DrawPolyLinesEx(v(p + d * .05f), 4, 4, 0, 1.7f, WHITE);
+            DrawPolyLinesEx(v(p + d * .05f), enemy.isBoss() ? 3 : 4, enemy.isBoss() ? 7 : 4, 0,
+                            1.7f, WHITE);
     }
 }
 
@@ -383,6 +392,20 @@ void View::hud(const Game &game) const {
     label(to_string(s.xp) + " / " + to_string(s.threshold()) + " XP", 788, 19, 18, soft, 1);
     line({492, 51}, {788, 51}, 4, faint);
     line({492, 51}, {492 + 296.f * s.xp / s.threshold(), 51}, 4, WHITE);
+    label("ВОЛНА " + to_string(game.wave), 907, 19, 18, soft, 0, 2);
+    if (!game.bossWave()) {
+        line({907, 51}, {1040, 51}, 4, faint);
+        line({907, 51}, {907 + 133 * game.waveTime / Game::waveDuration, 51}, 4, WHITE);
+    } else {
+        for (const auto &enemy : game.enemies) {
+            if (!enemy.isBoss())
+                continue;
+            label(enemy.enraged() ? "ФЛАГМАН II" : "ФЛАГМАН I", 907, 44, 16, WHITE, 0, 2);
+            DrawRectangle(458, 651, 364, 31, Fade(BLACK, .85f));
+            line({475, 667}, {805, 667}, 6, faint);
+            line({475, 667}, {475 + 330.f * enemy.hp / enemy.maxHp, 667}, 6, WHITE);
+        }
+    }
     label(clockText(game.time), 1246, 15, 28, WHITE, 1, 2);
     auto [x, y] = game.cell();
     label("СЕКТОР " + to_string(x) + " / " + to_string(y), 1246, 46, 16, dim, 1);
@@ -395,6 +418,14 @@ void View::hud(const Game &game) const {
     line({127, 664}, {316, 664}, 3, faint);
     line({127, 664}, {127 + 189 * (1 - s.dash / dashDelay), 664}, 3, WHITE);
     radar(game);
+    if (game.wave > 1 && !game.bossWave() && game.waveTime < 2.8f) {
+        const char *text = game.wave == 2   ? "СТРЕЛКИ"
+                           : game.wave == 3 ? "ПЕРЕХВАТЧИКИ"
+                           : game.wave == 4 ? "СНАЙПЕРЫ"
+                           : game.wave == 6 ? "БОМБАРДИРОВЩИКИ"
+                                            : "ПОДКРЕПЛЕНИЕ";
+        label(text, 640, 97, 21, WHITE, .5f, 3);
+    }
     if (game.time < 8) {
         DrawRectangle(501, 650, 278, 33, Fade(BLACK, .83f));
         label("+  Ремонт     <>  Враг", 640, 657, 18, soft, .5f);
@@ -428,8 +459,9 @@ void View::overlay(const Game &game, Screen screen, Vec pointer) const {
     }
     bool dead = screen == Screen::Results;
     label(dead ? "КОРАБЛЬ ПОТЕРЯН" : "ПАУЗА", 640, 181, 49, WHITE, .5f, 5);
-    label(clockText(game.time) + "    /    УРОВЕНЬ " + to_string(s.level), 640, 260, 23, soft, .5f,
-          2);
+    label(clockText(game.time) + "   /   УРОВЕНЬ " + to_string(s.level) + "   /   ВОЛНА " +
+              to_string(game.wave),
+          640, 260, 23, soft, .5f, 2);
     line({369, 319}, {911, 319}, 1, faint);
     label("Астероиды  " + to_string(game.mined), 380, 352, 22);
     label("Враги  " + to_string(game.kills), 900, 352, 22, WHITE, 1);
