@@ -18,3 +18,6 @@ enable_testing()
 add_executable(weapon_test tests/weapon_test.cpp)
 target_link_libraries(weapon_test PRIVATE model)
 add_test(NAME weapons COMMAND weapon_test)
+
+add_executable(profile_parser EXCLUDE_FROM_ALL tests/profile.cpp)
+target_link_libraries(profile_parser PRIVATE model)

@@ -2,12 +2,25 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
 
 namespace {
+template <typename Number> Number readNumber(std::istream &input) {
+    std::string token;
+    if (!std::isspace(input.peek()) || !(input >> token))
+        throw std::invalid_argument("числовые поля должны разделяться пробелами");
+    Number value{};
+    const auto end = token.data() + token.size();
+    const auto result = std::from_chars(token.data(), end, value);
+    if (result.ec != std::errc{} || result.ptr != end)
+        throw std::invalid_argument("некорректное число: " + token.substr(0, 20));
+    return value;
+}
+
 void validate(const Weapon &gun) {
     if (gun.name.find_first_not_of(' ') == std::string::npos || gun.name.size() > 36 ||
         std::any_of(gun.name.begin(), gun.name.end(), [](unsigned char ch) { return ch < 32; }))
@@ -30,8 +43,9 @@ Weapon WeaponParser::parse(const std::string &line) const {
     input >> std::ws;
     if (input.peek() != '"' || !(input >> std::quoted(gun.name)))
         throw std::invalid_argument("нужны кавычки вокруг имени");
-    if (!std::isspace(input.peek()) || !(input >> gun.shots >> gun.damage >> gun.cooldown))
-        throw std::invalid_argument("нужны число снарядов, урон и интервал");
+    gun.shots = readNumber<int>(input);
+    gun.damage = readNumber<int>(input);
+    gun.cooldown = readNumber<float>(input);
     if (input >> extra)
         throw std::invalid_argument("лишние данные");
     validate(gun);

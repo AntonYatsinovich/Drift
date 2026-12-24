@@ -27,6 +27,8 @@ int main() {
     expectError("weapon \" \" 1 1 1", "имя");
     const std::string base = "weapon \"A\" ";
     expectError(base + "1 1 1\n" + base + "1 1 1", "повтор");
+    expectError(base + "1 1.5", "некорректное число");
+    expectError(base + "1+2 0.3", "некорректное число");
     expectError(base + "1 1 1 extra", "лишние");
     for (auto line : {"0 1 1", "10 1 1", "1 -1 1", "1 101 1", "1 1 0.049", "1 1 6", "a", "1 1 nan",
                       "1 1", "1 1 0.3s", "1 2 1e999"})
