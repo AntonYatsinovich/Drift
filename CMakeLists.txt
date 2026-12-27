@@ -55,3 +55,13 @@ if(BUILD_GAME)
     add_executable(screens EXCLUDE_FROM_ALL tests/screens.cpp src/view.cpp)
     target_link_libraries(screens PRIVATE model raylib)
 endif()
+
+add_executable(defense_test tests/defense_test.cpp)
+target_link_libraries(defense_test PRIVATE model)
+foreach(scenario valid grid syntax numbers separators stream battle carry limits rewards)
+    add_test(NAME defense.${scenario} COMMAND defense_test ${scenario})
+endforeach()
+foreach(scenario stdin file invalid missing default)
+    add_test(NAME cli.${scenario} COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:arsenal>
+             -DCASE=${scenario} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake)
+endforeach()
