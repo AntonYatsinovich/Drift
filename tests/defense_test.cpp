@@ -234,20 +234,3 @@ TestRun startTests(const std::filesystem::path &weapons) {
     addCliTests(tests.cases, weapons);
     return tests;
 }
-
-void TestRun::advance() {
-    if (!running())
-        return;
-    auto &test = cases[done];
-    try {
-        test.run();
-        ++passed;
-    } catch (const std::exception &error) {
-        test.error = error.what();
-    } catch (...) {
-        test.error = "Неизвестная ошибка";
-    }
-    if (!test.error.empty() && passed == done)
-        selected = done;
-    ++done;
-}

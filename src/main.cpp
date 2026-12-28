@@ -94,6 +94,15 @@ void run() {
         options.weaponNames.push_back(gun.name);
     applyDisplay(options.active);
     TestRun tests;
+    double nextTest = 0;
+    auto beginTests = [&] {
+        tests = startTests(path);
+        auto logPath = settingsPath();
+        if (!logPath.empty())
+            logPath.replace_filename("tests.log");
+        tests.beginLog(logPath);
+        nextTest = GetTime();
+    };
     Game game(weapons, 0);
     Screen screen = Screen::Menu;
     float accumulator = 0;
@@ -117,19 +126,27 @@ void run() {
         } else if (screen == Screen::Settings) {
             editSettings(options, screen, pointer, click);
         } else if (screen == Screen::Menu && action(KEY_T, testButton)) {
-            tests = startTests(path);
+            beginTests();
             screen = Screen::Tests;
         } else if (screen == Screen::Tests) {
             if (action(KEY_ESCAPE, menuButton)) {
+                tests.interrupt();
                 screen = Screen::Menu;
             } else if (action(KEY_R, retryButton)) {
-                tests = startTests(path);
+                tests.interrupt();
+                beginTests();
             } else {
+                if (action(KEY_C, copyButton))
+                    view.copyLog(tests);
                 if (click)
                     for (size_t i = 0; i < tests.cases.size(); ++i)
                         if (inside(pointer, testRow(i)))
                             tests.selected = i;
-                tests.advance();
+                if (tests.running() && GetTime() >= nextTest) {
+                    tests.advance();
+                    // Пауза между строками не входит во время выполнения теста.
+                    nextTest = GetTime() + .10;
+                }
             }
         } else if ((screen == Screen::Menu || screen == Screen::Results) &&
             (enter || (screen == Screen::Menu && click && inside(pointer, launchButton)))) {
@@ -190,6 +207,8 @@ void run() {
             ShowCursor();
         view.draw(game, screen, pointer, warning, tests, options);
     }
+    if (screen == Screen::Tests)
+        tests.interrupt();
 }
 } // namespace
 

@@ -259,8 +259,14 @@ void View::outlineButton(Rectangle rect, Vec pointer, const char *name, const ch
     label(key, rect.x + rect.width - 20, y - 10, 19, hover ? BLACK : soft, 1);
 }
 
+void View::copyLog(const TestRun &tests) {
+    SetClipboardText(tests.log().c_str());
+    copiedUntil = GetTime() + 1.5;
+}
+
 void View::testScreen(Vec pointer, const TestRun &tests) const {
-    label("ПРОВЕРКА ИГРЫ", 70, 46, 38, WHITE, 0, 3);
+    label("ЖУРНАЛ ТЕСТОВ", 70, 46, 38, WHITE, 0, 3);
+    outlineButton(copyButton, pointer, GetTime() < copiedUntil ? "СКОПИРОВАНО" : "КОПИРОВАТЬ", "C");
     outlineButton(retryButton, pointer, "ПОВТОР", "R");
     outlineButton(menuButton, pointer, "МЕНЮ", "ESC");
     const auto count = tests.cases.size();
@@ -268,36 +274,43 @@ void View::testScreen(Vec pointer, const TestRun &tests) const {
         return;
     const auto failed = tests.done - tests.passed;
     string status = tests.running() ? "ВЫПОЛНЯЕТСЯ" : failed ? "ЕСТЬ ОШИБКИ" : "ВСЕ ТЕСТЫ ПРОЙДЕНЫ";
-    label(status, 71, 108, 20, WHITE, 0, 2);
+    label(status, 71, 106, 20, WHITE, 0, 2);
     label("Успешно " + to_string(tests.passed) + " / " + to_string(count) +
-              "     Ошибок " + to_string(failed), 1209, 108, 20, soft, 1);
-    DrawRectangle(70, 144, 1140, 3, faint);
-    DrawRectangle(70, 144, int(1140 * tests.done / count), 3, WHITE);
-    const size_t focus = tests.selected;
+              "     Ошибок " + to_string(failed), 1209, 106, 20, soft, 1);
+    DrawRectangle(70, 135, 1140, 3, faint);
+    DrawRectangle(70, 135, int(1140 * tests.done / count), 3, WHITE);
+    label("ВРЕМЯ", 82, 147, 17, dim, 0, 2);
+    label("СЦЕНАРИЙ", 230, 147, 17, dim, 0, 2);
+    label("ПРОВЕРКА", 524, 147, 17, dim, 0, 2);
+    label("ДЛИТЕЛЬНОСТЬ", 1020, 147, 17, dim, 1, 2);
+    label("ИТОГ", 1198, 147, 17, dim, 1, 2);
     for (size_t i = 0; i < count; ++i) {
         const auto &test = tests.cases[i];
         auto row = testRow(i);
-        const bool hover = inside(pointer, row);
         bool error = !test.error.empty();
         if (error)
             DrawRectangleRec(row, WHITE);
-        else if (hover || i == focus || i == tests.done)
-            DrawRectangleLinesEx(row, 1, i == focus ? WHITE : faint);
-        label((i < 9 ? "0" : "") + to_string(i + 1), row.x + 10, row.y + 11, 19,
-              error ? BLACK : dim);
-        label(test.title, row.x + 56, row.y + 10, 22, error ? BLACK : WHITE, 0, 1, 358);
+        else if (i == tests.selected || inside(pointer, row))
+            DrawRectangleLinesEx(row, 1, i == tests.selected ? soft : faint);
+        const auto ink = error ? BLACK : i > tests.done ? dim : WHITE;
+        const auto detail = error ? BLACK : soft;
+        const auto y = row.y + 2;
+        label(test.time, 82, y, 18, detail);
+        label(test.id, 230, y, 18, ink);
+        label(test.title, 524, y, 19, ink, 0, 1, 330);
+        label(test.duration, 1020, y, 18, detail, 1);
         string mark = i < tests.done ? (error ? "ОШИБКА" : "OK") : i == tests.done ? "..." : "-";
-        label(mark, row.x + row.width - 12, row.y + 11, 19, error ? BLACK : soft, 1, 2);
+        label(mark, 1198, y, 18, ink, 1, 2);
     }
-    line({70, 591}, {1210, 591}, 1, faint);
-    const auto &test = tests.cases[focus];
-    label(test.id, 70, 609, 21, WHITE);
-    label("Выберите строку для подробностей", 1210, 609, 18, dim, 1);
-    string note = test.error;
-    if (note.empty())
-        note = test.description;
+    line({70, 619}, {1210, 619}, 1, faint);
+    const auto &test = tests.cases[tests.selected];
+    label(test.id, 70, 631, 19, WHITE);
+    const char *file = tests.saveFailed() ? "Не удалось записать tests.log" :
+                       tests.running() ? "Запись в tests.log" : "Журнал сохранён в tests.log";
+    label(file, 1210, 631, 18, tests.saveFailed() ? WHITE : dim, 1);
+    string note = test.error.empty() ? test.description : test.error;
     std::replace(note.begin(), note.end(), '\n', ' ');
-    label(note, 70, 649, 20, soft, 0, 1, 1140);
+    label(note, 70, 663, 20, soft, 0, 1, 1140);
 }
 
 void View::world(const Game &game) const {

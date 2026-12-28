@@ -16,7 +16,7 @@ target_link_libraries(arsenal PRIVATE model)
 
 # Одна реализация сценариев для игрового окна и запуска без графики.
 add_library(checks tests/weapon_test.cpp tests/game_test.cpp tests/combat_test.cpp
-                   tests/defense_test.cpp tests/cli_cases.cpp)
+                   tests/defense_test.cpp tests/cli_cases.cpp tests/test_run.cpp)
 target_include_directories(checks PUBLIC tests)
 target_link_libraries(checks PUBLIC model)
 add_executable(defense_test tests/runner.cpp)

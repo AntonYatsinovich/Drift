@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <stdexcept>
+#include <sstream>
 
 namespace {
 void snapshot(const View &view, const Game &game, Screen screen, const char *filename,
@@ -15,6 +16,15 @@ void snapshot(const View &view, const Game &game, Screen screen, const char *fil
     if (!ok)
         throw std::runtime_error(filename);
 }
+void checkLog(const TestRun &tests, const char *path, const char *expected) {
+    std::ifstream input(path);
+    std::ostringstream saved;
+    saved << input.rdbuf();
+    if (tests.saveFailed() || saved.str() != tests.log() ||
+        tests.log().find(expected) == std::string::npos)
+        throw std::runtime_error("Ошибка журнала тестов");
+}
+
 // Контрольный кадр позднего боя с заранее заданной расстановкой.
 void battle(const View &view, Game game) {
     game.time = 136;
@@ -47,18 +57,35 @@ int main() {
         snapshot(view, game, Screen::Settings, "build/settings.png", {}, options);
         snapshot(view, game, Screen::ConfirmExit, "build/exit.png");
         auto tests = startTests("data/weapons.txt");
+        tests.beginLog("build/tests.log");
         while (tests.running())
             tests.advance();
         if (tests.passed != 18 || tests.done != 18)
             throw std::runtime_error("Сбой встроенных проверок");
+        checkLog(tests, "build/tests.log", "Завершено  18/18  Успешно 18  Ошибок 0");
         tests.selected = 10;
         snapshot(view, game, Screen::Tests, "build/tests.png", tests);
         auto missing = startTests("data/absent.txt");
+        missing.beginLog("build/tests-error.log");
         while (missing.running())
             missing.advance();
         if (missing.passed != 17 || missing.cases.at(missing.selected).id != std::string("cli.default"))
             throw std::runtime_error("Пропущена ошибка конфигурации");
+        checkLog(missing, "build/tests-error.log", "[FAIL] cli.default");
+        checkLog(missing, "build/tests-error.log", "не удалось открыть файл");
         snapshot(view, game, Screen::Tests, "build/tests-error.png", missing);
+
+        auto partial = startTests("data/weapons.txt");
+        partial.beginLog("build/tests-partial.log");
+        partial.advance();
+        checkLog(partial, "build/tests-partial.log", "[OK] weapons");
+        partial.interrupt();
+        checkLog(partial, "build/tests-partial.log", "Прервано  1/18");
+        auto blocked = startTests("data/weapons.txt");
+        blocked.beginLog("build/tests.log/blocked.log");
+        blocked.advance();
+        if (!blocked.saveFailed() || blocked.log().find("[OK] weapons") == std::string::npos)
+            throw std::runtime_error("Потерян журнал при ошибке записи");
         battle(view, game);
         for (int i = 0; i < 154; ++i)
             game.tick({{}, {1, 0}, true});

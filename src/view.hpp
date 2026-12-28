@@ -18,10 +18,11 @@ constexpr Rectangle optionRow(int i) {
 constexpr Rectangle resetButton{66, 606, 293, 56};
 constexpr Rectangle discardButton{661, 606, 245, 56};
 constexpr Rectangle applyButton{919, 606, 295, 56};
+constexpr Rectangle copyButton{574, 48, 266, 46};
 constexpr Rectangle retryButton{854, 48, 188, 46};
 constexpr Rectangle menuButton{1056, 48, 154, 46};
 constexpr Rectangle testRow(size_t i) {
-    return {70.f + (i / 9) * 584, 164.f + (i % 9) * 46, 556, 42};
+    return {70.f, 176.f + i * 24, 1140, 24};
 }
 constexpr Rectangle card(int i) { return {154.f + i * 334, 255, 304, 230}; }
 
@@ -44,11 +45,13 @@ class View {
     ~View();
     View(const View &) = delete;
     View &operator=(const View &) = delete;
+    void copyLog(const TestRun &tests);
     void draw(const Game &game, Screen screen, Vec pointer, const std::string &warning,
               const TestRun &tests, const OptionsPanel &options = {}) const;
 
   private:
     Font font{};
+    double copiedUntil = 0;
     void label(const std::string &text, float x, float y, float size, Color color = WHITE,
                float align = 0, float spacing = 1, float maxWidth = 1280) const;
     void menu(Vec pointer, const std::string &warning) const;
