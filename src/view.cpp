@@ -236,6 +236,7 @@ void View::menu(Vec pointer, const string &warning) const {
     label("НАЧАТЬ ПОЛЁТ", 110, 463, 24, BLACK, 0, 2);
     label("ENTER", 420, 466, 19, BLACK, 1);
     outlineButton(testButton, pointer, "ТЕСТЫ", "T");
+    outlineButton(settingsButton, pointer, "НАСТРОЙКИ", "O");
     line({88, 595}, {1192, 595}, 1, faint);
     label("WASD   Движение", 90, 622, 20, soft);
     label("ЛКМ   Огонь", 362, 622, 20, soft);
@@ -432,7 +433,7 @@ void icon(Module module, Vec p, Color c) {
 }
 } // namespace
 
-void View::hud(const Game &game) const {
+void View::hud(const Game &game, bool showRadar) const {
     const auto &s = game.ship;
     DrawRectangle(0, 0, 1280, 77, Fade(BLACK, .8f));
     label("КОРПУС", 34, 19, 18, soft, 0, 2);
@@ -471,7 +472,8 @@ void View::hud(const Game &game) const {
     label("РЫВОК", 36, 654, 18, soft, 0, 2);
     line({127, 664}, {316, 664}, 3, faint);
     line({127, 664}, {127 + 189 * (1 - s.dash / dashDelay), 664}, 3, WHITE);
-    radar(game);
+    if (showRadar)
+        radar(game);
     if (game.wave > 1 && !game.bossWave() && game.waveTime < 2.8f) {
         const char *text = game.wave == 2   ? "СТРЕЛКИ"
                            : game.wave == 3 ? "ПЕРЕХВАТЧИКИ"
@@ -480,10 +482,69 @@ void View::hud(const Game &game) const {
                                             : "ПОДКРЕПЛЕНИЕ";
         label(text, 640, 97, 21, WHITE, .5f, 3);
     }
-    if (game.time < 8) {
+    if (showRadar && game.time < 8) {
         DrawRectangle(501, 650, 278, 33, Fade(BLACK, .83f));
         label("+  Ремонт     <>  Враг", 640, 657, 18, soft, .5f);
     }
+}
+
+void View::settingsScreen(const OptionsPanel &options, Vec pointer) const {
+    const auto &s = options.draft;
+    label("НАСТРОЙКИ", 66, 49, 42, WHITE, 0, 4);
+    label("Стрелки или щелчок по строке", 1214, 66, 20, soft, 1);
+    label("ЭКРАН И УПРАВЛЕНИЕ", 66, 133, 20, soft, 0, 3);
+    label("НОВЫЙ ПОЛЁТ", 660, 133, 20, soft, 0, 3);
+    const char *names[] = {"Режим экрана", "Лимит FPS", "Прицел", "Радар", "Автоогонь",
+                           "Корпус", "Первое орудие", "Темп волн", "Генерация мира"};
+    auto yes = [](int on) { return on ? "Вкл" : "Выкл"; };
+    string gun = size_t(s.firstWeapon) < options.weaponNames.size()
+                     ? options.weaponNames[s.firstWeapon] : "Первое";
+    const string values[] = {
+        s.fullscreen ? "Весь экран" : "Окно", to_string(s.fps), to_string(s.aimSize) + " px",
+        yes(s.radar), yes(s.autoFire), to_string(s.hull) + " HP", gun,
+        to_string(s.wavePercent) + "%", s.seed ? "Мир " + to_string(s.seed) : "Случайная"};
+    for (int i = 0; i < 9; ++i) {
+        const auto row = optionRow(i);
+        const bool active = options.selected == i;
+        const auto color = active ? BLACK : WHITE;
+        if (active)
+            DrawRectangleRec(row, WHITE);
+        else
+            DrawRectangleLinesEx(row, 1, inside(pointer, row) ? WHITE : faint);
+        label(names[i], row.x + 18, row.y + 18, 22, color);
+        label("<", row.x + 316, row.y + 17, 23, color);
+        label(values[i], row.x + 426, row.y + 18, 22, color, .5f, 1, 166);
+        label(">", row.x + 520, row.y + 17, 23, color);
+    }
+    label("Эти параметры действуют со старта", 661, 463, 19, soft);
+    label("следующего полёта.", 661, 488, 19, soft);
+    line({66, 567}, {1214, 567}, 1, faint);
+    outlineButton(resetButton, pointer, "ПО УМОЛЧАНИЮ", "R");
+    outlineButton(discardButton, pointer, "ОТМЕНА", "ESC");
+    outlineButton(applyButton, pointer, "ПРИМЕНИТЬ", "ENTER");
+}
+
+void View::pauseScreen(const Game &game, Screen screen, Vec pointer) const {
+    DrawRectangle(0, 0, 1280, 720, Fade(BLACK, .9f));
+    if (screen != Screen::Paused) {
+        const bool quit = screen == Screen::ConfirmExit;
+        label(quit ? "ЗАКРЫТЬ ИГРУ?" : "ВЫЙТИ В МЕНЮ?", 640, 218, 42, WHITE, .5f, 4);
+        label("Текущий полёт завершится без сохранения.", 640, 305, 23, soft, .5f);
+        outlineButton(acceptButton, pointer, quit ? "ЗАКРЫТЬ" : "В МЕНЮ", "ENTER");
+        outlineButton(cancelButton, pointer, "ОТМЕНА", "ESC");
+        return;
+    }
+    label("ПАУЗА", 640, 91, 48, WHITE, .5f, 6);
+    label(clockText(game.time) + "   /   УРОВЕНЬ " + to_string(game.ship.level) +
+              "   /   ВОЛНА " + to_string(game.wave), 640, 172, 22, WHITE, .5f, 2);
+    label("Астероиды  " + to_string(game.mined) + "      Враги  " + to_string(game.kills),
+          640, 211, 20, soft, .5f);
+    label(game.gun().name + "    " + to_string(game.gun().shots) + " x " +
+              to_string(game.gun().damage + game.ship.damageBonus), 640, 244, 19, dim, .5f);
+    outlineButton(pauseButton(0), pointer, "ПРОДОЛЖИТЬ", "ESC");
+    outlineButton(pauseButton(1), pointer, "НАСТРОЙКИ", "O");
+    outlineButton(pauseButton(2), pointer, "В ГЛАВНОЕ МЕНЮ", "M");
+    outlineButton(pauseButton(3), pointer, "ВЫЙТИ ИЗ ИГРЫ", "Q");
 }
 
 void View::overlay(const Game &game, Screen screen, Vec pointer) const {
@@ -511,8 +572,7 @@ void View::overlay(const Game &game, Screen screen, Vec pointer) const {
         label("1  /  2  /  3    или клик мышью", 640, 549, 20, soft, .5f);
         return;
     }
-    bool dead = screen == Screen::Results;
-    label(dead ? "КОРАБЛЬ ПОТЕРЯН" : "ПАУЗА", 640, 181, 49, WHITE, .5f, 5);
+    label("КОРАБЛЬ ПОТЕРЯН", 640, 181, 49, WHITE, .5f, 5);
     label(clockText(game.time) + "   /   УРОВЕНЬ " + to_string(s.level) + "   /   ВОЛНА " +
               to_string(game.wave),
           640, 260, 23, soft, .5f, 2);
@@ -524,12 +584,12 @@ void View::overlay(const Game &game, Screen screen, Vec pointer) const {
               to_string(game.gun().damage + s.damageBonus),
           900, 404, 21, soft, 1);
     line({369, 465}, {911, 465}, 1, faint);
-    label(dead ? "ENTER   Новый полёт      ESC   Меню" : "ESC   Продолжить", 640, 515, 23, WHITE,
+    label("ENTER   Новый полёт      ESC   Меню", 640, 515, 23, WHITE,
           .5f);
 }
 
 void View::draw(const Game &game, Screen screen, Vec pointer, const string &warning,
-                const TestRun &tests) const {
+                const TestRun &tests, const OptionsPanel &options) const {
     BeginDrawing();
     ClearBackground(BLACK);
     auto camera = viewport();
@@ -539,17 +599,26 @@ void View::draw(const Game &game, Screen screen, Vec pointer, const string &warn
     BeginMode2D(camera);
     if (screen == Screen::Menu)
         menu(pointer, warning);
+    else if (screen == Screen::Settings)
+        settingsScreen(options, pointer);
     else if (screen == Screen::Tests)
         testScreen(pointer, tests);
     else {
         world(game);
         if (screen == Screen::Playing) {
-            hud(game);
-            ring(pointer, 9, WHITE, 1.4f);
-            plus(pointer, 4, WHITE);
-        } else
+            hud(game, options.active.radar);
+            const float size = float(options.active.aimSize);
+            ring(pointer, size, WHITE, 1.4f);
+            plus(pointer, size * .45f, WHITE);
+        } else if (screen == Screen::Paused || screen == Screen::ConfirmMenu ||
+                   screen == Screen::ConfirmExit)
+            pauseScreen(game, screen, pointer);
+        else
             overlay(game, screen, pointer);
     }
+    if (options.saveFailed && (screen == Screen::Menu || screen == Screen::Paused))
+        label("Не удалось записать настройки. Изменения действуют до выхода.", 640,
+              screen == Screen::Menu ? 14 : 640, 18, WHITE, .5f);
     EndMode2D();
     EndScissorMode();
     EndDrawing();

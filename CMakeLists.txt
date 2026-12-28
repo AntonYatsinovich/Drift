@@ -9,7 +9,7 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-add_library(model src/weapon.cpp src/game.cpp src/combat.cpp src/arsenal.cpp)
+add_library(model src/weapon.cpp src/game.cpp src/combat.cpp src/arsenal.cpp src/settings.cpp)
 target_include_directories(model PUBLIC src)
 add_executable(arsenal src/arsenal_main.cpp)
 target_link_libraries(arsenal PRIVATE model)
@@ -31,13 +31,15 @@ add_executable(profile_parser EXCLUDE_FROM_ALL tests/profile.cpp)
 target_link_libraries(profile_parser PRIVATE model)
 
 option(BUILD_GAME "Build the raylib window" ON)
+option(DRIFT_PORTABLE "Read configuration files only from the packaged game" OFF)
 if(BUILD_GAME)
     find_package(raylib CONFIG QUIET)
     if(NOT TARGET raylib)
+        enable_language(C)
         include(FetchContent)
         set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
         FetchContent_Declare(raylib GIT_REPOSITORY https://github.com/raysan5/raylib.git
-                             GIT_TAG 5.5 GIT_SHALLOW TRUE)
+                             GIT_TAG 6.0 GIT_SHALLOW TRUE)
         FetchContent_MakeAvailable(raylib)
     endif()
     add_executable(drift MACOSX_BUNDLE src/main.cpp src/view.cpp)
@@ -46,17 +48,28 @@ if(BUILD_GAME)
             MACOSX_BUNDLE_GUI_IDENTIFIER "com.antonyatsinovich.drift")
     endif()
     target_link_libraries(drift PRIVATE checks raylib)
-    # При изменении данных обновить копии даже без изменений исходников C++.
-    set_property(TARGET drift APPEND PROPERTY LINK_DEPENDS
-                 "${CMAKE_CURRENT_SOURCE_DIR}/data/weapons.txt"
-                 "${CMAKE_CURRENT_SOURCE_DIR}/data/test-weapon.txt")
-    add_custom_command(TARGET drift POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:drift>/data"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/data/weapons.txt"
-                "$<TARGET_FILE_DIR:drift>/data/weapons.txt"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/data/test-weapon.txt"
-                "$<TARGET_FILE_DIR:drift>/data/test-weapon.txt" VERBATIM)
-    target_compile_definitions(drift PRIVATE DRIFT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    if(MSVC)
+        target_link_options(drift PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+    endif()
+    if(NOT DRIFT_PORTABLE)
+        target_compile_definitions(drift PRIVATE DRIFT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    endif()
+    if(APPLE)
+        set(resources data/weapons.txt data/test-weapon.txt)
+        set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/data)
+        target_sources(drift PRIVATE ${resources})
+    else()
+        # При изменении данных обновить копии даже без изменений исходников C++.
+        set_property(TARGET drift APPEND PROPERTY LINK_DEPENDS
+                     "${CMAKE_CURRENT_SOURCE_DIR}/data/weapons.txt"
+                     "${CMAKE_CURRENT_SOURCE_DIR}/data/test-weapon.txt")
+        add_custom_command(TARGET drift POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:drift>/data"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/data/weapons.txt"
+                    "$<TARGET_FILE_DIR:drift>/data/weapons.txt"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/data/test-weapon.txt"
+                    "$<TARGET_FILE_DIR:drift>/data/test-weapon.txt" VERBATIM)
+    endif()
 
     add_executable(screens EXCLUDE_FROM_ALL tests/screens.cpp src/view.cpp)
     target_link_libraries(screens PRIVATE checks raylib)

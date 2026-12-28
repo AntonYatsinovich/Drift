@@ -9,10 +9,16 @@
 namespace {
 std::filesystem::path weaponPath() {
     namespace fs = std::filesystem;
+#ifdef DRIFT_DATA_DIR
     auto path = fs::path(DRIFT_DATA_DIR) / "weapons.txt";
-    if (!fs::exists(path))
-        path = fs::path(GetApplicationDirectory()) / "data" / "weapons.txt";
-    return path;
+    if (fs::exists(path))
+        return path;
+#endif
+    fs::path base(GetApplicationDirectory());
+#ifdef __APPLE__
+    base = base / ".." / "Resources";
+#endif
+    return base / "data" / "weapons.txt";
 }
 
 std::vector<Weapon> loadWeapons(const std::filesystem::path &path, std::string &warning) {
@@ -36,11 +42,57 @@ Controls input(Vec pointer) {
             IsKeyPressed(KEY_Q) || GetMouseWheelMove() != 0};
 }
 
+void applyDisplay(const Settings &settings) {
+    SetTargetFPS(settings.fps);
+    if (bool(settings.fullscreen) != IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE))
+        ToggleBorderlessWindowed();
+}
+
+void editSettings(OptionsPanel &options, Screen &screen, Vec pointer, bool click) {
+    const auto back = options.fromPause ? Screen::Paused : Screen::Menu;
+    auto pressed = [&](int key, Rectangle area) {
+        return IsKeyPressed(key) || (click && inside(pointer, area));
+    };
+    if (pressed(KEY_ESCAPE, discardButton)) {
+        screen = back;
+    } else if (pressed(KEY_ENTER, applyButton)) {
+        options.active = options.draft;
+        applyDisplay(options.active);
+        options.saveFailed = !saveSettings(options.active, settingsPath());
+        screen = back;
+    } else if (pressed(KEY_R, resetButton)) {
+        options.draft = {};
+    } else {
+        const int rows = 9;
+        int vertical = IsKeyPressed(KEY_DOWN) - IsKeyPressed(KEY_UP);
+        options.selected = (options.selected + rows + vertical) % rows;
+        int direction = IsKeyPressed(KEY_RIGHT) - IsKeyPressed(KEY_LEFT);
+        for (int i = 0; i < rows; ++i) {
+            auto rect = optionRow(i);
+            if (click && inside(pointer, rect)) {
+                options.selected = i;
+                direction = pointer.x < rect.x + rect.width - 210 ? -1 : 1;
+            }
+        }
+        if (direction)
+            options.draft.change(options.selected, direction, int(options.weaponNames.size()));
+    }
+}
+
 void run() {
     View view;
     std::string warning;
     const auto path = weaponPath();
     auto weapons = loadWeapons(path, warning);
+    OptionsPanel options;
+    std::ifstream config(settingsPath());
+    options.active = Settings::read(config);
+    config.close();
+    if (size_t(options.active.firstWeapon) >= weapons.size())
+        options.active.firstWeapon = 0;
+    for (const auto &gun : weapons)
+        options.weaponNames.push_back(gun.name);
+    applyDisplay(options.active);
     TestRun tests;
     Game game(weapons, 0);
     Screen screen = Screen::Menu;
@@ -53,13 +105,24 @@ void run() {
         const bool back = IsKeyPressed(KEY_ESCAPE);
         if (screen == Screen::Menu && back)
             break;
-        if (screen == Screen::Menu && (IsKeyPressed(KEY_T) || (click && inside(pointer, testButton)))) {
+        auto action = [&](int key, Rectangle button) {
+            return IsKeyPressed(key) || (click && inside(pointer, button));
+        };
+        if ((screen == Screen::Menu && action(KEY_O, settingsButton)) ||
+            (screen == Screen::Paused && action(KEY_O, pauseButton(1)))) {
+            options.draft = options.active;
+            options.fromPause = screen == Screen::Paused;
+            options.selected = 0;
+            screen = Screen::Settings;
+        } else if (screen == Screen::Settings) {
+            editSettings(options, screen, pointer, click);
+        } else if (screen == Screen::Menu && action(KEY_T, testButton)) {
             tests = startTests(path);
             screen = Screen::Tests;
         } else if (screen == Screen::Tests) {
-            if (back || (click && inside(pointer, menuButton))) {
+            if (action(KEY_ESCAPE, menuButton)) {
                 screen = Screen::Menu;
-            } else if (IsKeyPressed(KEY_R) || (click && inside(pointer, retryButton))) {
+            } else if (action(KEY_R, retryButton)) {
                 tests = startTests(path);
             } else {
                 if (click)
@@ -70,14 +133,27 @@ void run() {
             }
         } else if ((screen == Screen::Menu || screen == Screen::Results) &&
             (enter || (screen == Screen::Menu && click && inside(pointer, launchButton)))) {
-            game = Game(weapons, std::random_device{}());
+            game = options.active.newGame(weapons, std::random_device{}());
             accumulator = 0;
             pending = {};
             screen = Screen::Playing;
         } else if (screen == Screen::Results && back) {
             screen = Screen::Menu;
-        } else if (screen == Screen::Paused && back) {
-            screen = Screen::Playing;
+        } else if (screen == Screen::Paused) {
+            if (action(KEY_ESCAPE, pauseButton(0)) || enter)
+                screen = Screen::Playing;
+            else if (action(KEY_M, pauseButton(2)))
+                screen = Screen::ConfirmMenu;
+            else if (action(KEY_Q, pauseButton(3)))
+                screen = Screen::ConfirmExit;
+        } else if (screen == Screen::ConfirmMenu || screen == Screen::ConfirmExit) {
+            if (action(KEY_ESCAPE, cancelButton))
+                screen = Screen::Paused;
+            else if (action(KEY_ENTER, acceptButton)) {
+                if (screen == Screen::ConfirmExit)
+                    break;
+                screen = Screen::Menu;
+            }
         } else if (screen == Screen::Upgrade) {
             for (int i = 0; i < 3; ++i) {
                 if (IsKeyPressed(KEY_ONE + i) || (click && inside(pointer, card(i)))) {
@@ -92,6 +168,7 @@ void run() {
                 screen = Screen::Paused;
             } else {
                 Controls current = input(pointer);
+                current.fire |= bool(options.active.autoFire);
                 current.dash |= pending.dash;
                 current.cycle |= pending.cycle;
                 pending = current;
@@ -111,7 +188,7 @@ void run() {
             HideCursor();
         if (screen != Screen::Playing && IsCursorHidden())
             ShowCursor();
-        view.draw(game, screen, pointer, warning, tests);
+        view.draw(game, screen, pointer, warning, tests, options);
     }
 }
 } // namespace

@@ -1,6 +1,8 @@
 #include "check.hpp"
 #include "suite.hpp"
 #include "game.hpp"
+#include "settings.hpp"
+#include <sstream>
 
 namespace {
 const std::vector<Weapon> guns{{"A", 1, 1, .18f}, {"B", 3, 2, .3f}};
@@ -104,6 +106,32 @@ void upgrades() {
     CHECK(game.shots[0].damage == 2 && game.ship.reload < game.gun().cooldown);
 }
 
+void configuration() {
+    std::istringstream input(
+        "hull 7\nseed 2\nwave_percent 150\nfirst_weapon 1\nauto_fire 1\nradar 0\n"
+        "fps -30\naim_size 6px\nfullscreen 3\nhull 5 extra\n");
+    Settings options = Settings::read(input);
+    CHECK(options.hull == 7 && options.fps == 120 && options.aimSize == 9 && !options.fullscreen);
+    std::stringstream saved;
+    options.write(saved);
+    auto restored = Settings::read(saved);
+    CHECK(restored.autoFire && !restored.radar && restored.firstWeapon == 1);
+    auto a = restored.newGame(guns, 999);
+    auto b = restored.newGame(guns, 1);
+    CHECK(a.ship.hull == 7 && a.ship.maxHull == 7 && a.waveRate == 1.5f);
+    CHECK(a.gun().name == "B" && a.weapons[1].name == "A" && a.ship.unlocked == 1);
+    CHECK(a.sectors.at({1, 0}).station.x == b.sectors.at({1, 0}).station.x);
+    a.tick({});
+    CHECK(a.waveTime == step * 1.5f);
+    restored.change(6, 1, 2);
+    CHECK(restored.firstWeapon == 0 && a.gun().name == "B");
+    restored.firstWeapon = 20;
+    CHECK(restored.newGame(guns, 1).gun().name == "A");
+    restored.change(1, -1, 2);
+    CHECK(restored.fps == 90);
+    CHECK(Settings{}.newGame(guns, 2).ship.hull == 5);
+}
+
 void stress() {
     for (unsigned seed = 0; seed < 8; seed++) {
         Game game(guns, seed);
@@ -128,5 +156,6 @@ void checkSimulation() {
     death();
     shooter();
     upgrades();
+    configuration();
     stress();
 }

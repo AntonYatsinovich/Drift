@@ -230,11 +230,11 @@ void Game::updateStrikes() {
 void Game::updateEnemies() {
     if (!bossWave()) {
         float bonus = std::min(.6f, (ship.level - 1) * .045f + ship.pos.length() / 25000);
-        waveTime += step * (1 + bonus);
+        waveTime += step * waveRate * (1 + bonus);
         if (waveTime >= waveDuration)
             nextWave();
     }
-    spawnTimer -= step;
+    spawnTimer -= step * waveRate;
     if (spawnTimer <= 0)
         spawnGroup();
     for (auto &enemy : enemies) {

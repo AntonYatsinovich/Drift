@@ -5,10 +5,10 @@
 
 namespace {
 void snapshot(const View &view, const Game &game, Screen screen, const char *filename,
-              const TestRun &tests = {}) {
+              const TestRun &tests = {}, const OptionsPanel &options = {}) {
     Vec pointer{926, 360};
     for (int i = 0; i < 5; ++i)
-        view.draw(game, screen, pointer, "", tests);
+        view.draw(game, screen, pointer, "", tests, options);
     Image frame = LoadImageFromScreen();
     bool ok = ExportImage(frame, filename);
     UnloadImage(frame);
@@ -41,6 +41,11 @@ int main() {
         std::ifstream input("data/weapons.txt");
         Game game(Arsenal::read(input), 42);
         snapshot(view, game, Screen::Menu, "build/menu.png");
+        OptionsPanel options;
+        for (auto &gun : game.weapons)
+            options.weaponNames.push_back(gun.name);
+        snapshot(view, game, Screen::Settings, "build/settings.png", {}, options);
+        snapshot(view, game, Screen::ConfirmExit, "build/exit.png");
         auto tests = startTests("data/weapons.txt");
         while (tests.running())
             tests.advance();

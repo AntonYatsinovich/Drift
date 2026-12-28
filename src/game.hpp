@@ -123,6 +123,7 @@ class Game {
     static constexpr float waveDuration = 22;
     int wave = 1;
     float waveTime = 0;
+    float waveRate = 1;
     bool bossWave() const { return wave % 5 == 0; }
     int mined = 0, kills = 0;
     std::map<Cell, Sector> sectors;
