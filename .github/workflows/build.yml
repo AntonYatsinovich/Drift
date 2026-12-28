@@ -59,7 +59,7 @@ jobs:
           cp -R build/Drift.app dist/
           cp vendor/raylib/LICENSE dist/raylib-LICENSE.txt
           bin=dist/Drift.app/Contents/MacOS/Drift
-          lipo -verify_arch arm64 x86_64 "$bin"
+          lipo "$bin" -verify_arch arm64 x86_64
           if otool -L "$bin" | grep -E 'lib(raylib|glfw)|/opt/homebrew'; then exit 1; fi
           codesign --force --sign - dist/Drift.app
           codesign --verify --deep --strict dist/Drift.app
