@@ -1,0 +1,110 @@
+name: Drift desktop
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'tests/**', 'data/**', 'CMakeLists.txt', '.github/workflows/build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            package: Drift-macOS-universal
+          - os: windows-2022
+            package: Drift-Windows-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: raysan5/raylib
+          ref: dbc56a87da87d973a9c5baa4e7438a9d20121d28 # 6.0
+          path: vendor/raylib
+          persist-credentials: false
+      - name: Configure
+        shell: bash
+        run: |
+          args=()
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            args+=("-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0)
+          else
+            args+=(-A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded)
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDRIFT_PORTABLE=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_raylib=ON -DBUILD_SHARED_LIBS=OFF \
+            "-DFETCHCONTENT_SOURCE_DIR_RAYLIB=$GITHUB_WORKSPACE/vendor/raylib" "${args[@]}"
+      - name: Compile
+        run: cmake --build build --config Release --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Package macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir dist
+          cp -R build/Drift.app dist/
+          cp vendor/raylib/LICENSE dist/raylib-LICENSE.txt
+          bin=dist/Drift.app/Contents/MacOS/Drift
+          lipo -verify_arch arm64 x86_64 "$bin"
+          if otool -L "$bin" | grep -E 'lib(raylib|glfw)|/opt/homebrew'; then exit 1; fi
+          codesign --force --sign - dist/Drift.app
+          codesign --verify --deep --strict dist/Drift.app
+          build/defense_test cli.default dist/Drift.app/Contents/Resources/data/weapons.txt
+          build/defense_test cli.file dist/Drift.app/Contents/Resources/data/weapons.txt
+          ditto -c -k --norsrc dist "$PACKAGE.zip"
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist
+          Copy-Item build/Release/drift.exe dist/Drift.exe
+          Copy-Item build/Release/data dist/data -Recurse
+          Copy-Item vendor/raylib/LICENSE dist/raylib-LICENSE.txt
+          build/Release/defense_test.exe cli.default dist/data/weapons.txt
+          if ($LASTEXITCODE) { exit 1 }
+          build/Release/defense_test.exe cli.file dist/data/weapons.txt
+          if ($LASTEXITCODE) { exit 1 }
+          Compress-Archive -Path dist/* -DestinationPath "$env:PACKAGE.zip"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ matrix.package }}
+          path: ${{ matrix.package }}.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: Drift-*
+          merge-multiple: true
+      - name: Publish both archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for f in Drift-macOS-universal.zip Drift-Windows-x64.zip; do unzip -tq "$f"; done
+          tag="build-$GITHUB_RUN_NUMBER"
+          gh release create "$tag" Drift-macOS-universal.zip Drift-Windows-x64.zip \
+            --target "$GITHUB_SHA" --title "Дрейф · сборка $GITHUB_RUN_NUMBER" \
+            --notes "Распакуйте ZIP целиком. На macOS 26 или новее откройте Drift.app, на Windows x64 запустите Drift.exe рядом с папкой data. Настройки открываются клавишей O, тесты — клавишей T. Приложения без подписи доверенного издателя."
