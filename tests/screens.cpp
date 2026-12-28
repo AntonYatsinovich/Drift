@@ -4,10 +4,11 @@
 #include <stdexcept>
 
 namespace {
-void snapshot(const View &view, const Game &game, Screen screen, const char *filename) {
+void snapshot(const View &view, const Game &game, Screen screen, const char *filename,
+              const TestRun &tests = {}) {
     Vec pointer{926, 360};
     for (int i = 0; i < 5; ++i)
-        view.draw(game, screen, pointer, "");
+        view.draw(game, screen, pointer, "", tests);
     Image frame = LoadImageFromScreen();
     bool ok = ExportImage(frame, filename);
     UnloadImage(frame);
@@ -40,6 +41,19 @@ int main() {
         std::ifstream input("data/weapons.txt");
         Game game(Arsenal::read(input), 42);
         snapshot(view, game, Screen::Menu, "build/menu.png");
+        auto tests = startTests("data/weapons.txt");
+        while (tests.running())
+            tests.advance();
+        if (tests.passed != 18 || tests.done != 18)
+            throw std::runtime_error("Сбой встроенных проверок");
+        tests.selected = 10;
+        snapshot(view, game, Screen::Tests, "build/tests.png", tests);
+        auto missing = startTests("data/absent.txt");
+        while (missing.running())
+            missing.advance();
+        if (missing.passed != 17 || missing.cases.at(missing.selected).id != std::string("cli.default"))
+            throw std::runtime_error("Пропущена ошибка конфигурации");
+        snapshot(view, game, Screen::Tests, "build/tests-error.png", missing);
         battle(view, game);
         for (int i = 0; i < 154; ++i)
             game.tick({{}, {1, 0}, true});

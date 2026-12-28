@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "suite.hpp"
 #include "game.hpp"
 
 namespace {
@@ -121,7 +122,7 @@ void stress() {
 }
 } // namespace
 
-int main() {
+void checkSimulation() {
     combat();
     travel();
     death();

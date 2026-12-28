@@ -9,26 +9,26 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-add_executable(arsenal src/arsenal.cpp)
-add_library(model src/weapon.cpp src/game.cpp src/combat.cpp)
+add_library(model src/weapon.cpp src/game.cpp src/combat.cpp src/arsenal.cpp)
 target_include_directories(model PUBLIC src)
+add_executable(arsenal src/arsenal_main.cpp)
 target_link_libraries(arsenal PRIVATE model)
 
+# Одна реализация сценариев для игрового окна и запуска без графики.
+add_library(checks tests/weapon_test.cpp tests/game_test.cpp tests/combat_test.cpp
+                   tests/defense_test.cpp tests/cli_cases.cpp)
+target_include_directories(checks PUBLIC tests)
+target_link_libraries(checks PUBLIC model)
+add_executable(defense_test tests/runner.cpp)
+target_compile_definitions(defense_test PRIVATE DRIFT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_link_libraries(defense_test PRIVATE checks)
 enable_testing()
-add_executable(weapon_test tests/weapon_test.cpp)
-target_link_libraries(weapon_test PRIVATE model)
-add_test(NAME weapons COMMAND weapon_test)
+foreach(scenario weapons simulation waves)
+    add_test(NAME ${scenario} COMMAND defense_test ${scenario})
+endforeach()
 
 add_executable(profile_parser EXCLUDE_FROM_ALL tests/profile.cpp)
 target_link_libraries(profile_parser PRIVATE model)
-
-add_executable(game_test tests/game_test.cpp)
-target_link_libraries(game_test PRIVATE model)
-add_test(NAME simulation COMMAND game_test)
-
-add_executable(combat_test tests/combat_test.cpp)
-target_link_libraries(combat_test PRIVATE model)
-add_test(NAME waves COMMAND combat_test)
 
 option(BUILD_GAME "Build the raylib window" ON)
 if(BUILD_GAME)
@@ -45,19 +45,23 @@ if(BUILD_GAME)
         set_target_properties(drift PROPERTIES OUTPUT_NAME "Drift"
             MACOSX_BUNDLE_GUI_IDENTIFIER "com.antonyatsinovich.drift")
     endif()
-    target_link_libraries(drift PRIVATE model raylib)
+    target_link_libraries(drift PRIVATE checks raylib)
+    # При изменении данных обновить копии даже без изменений исходников C++.
+    set_property(TARGET drift APPEND PROPERTY LINK_DEPENDS
+                 "${CMAKE_CURRENT_SOURCE_DIR}/data/weapons.txt"
+                 "${CMAKE_CURRENT_SOURCE_DIR}/data/test-weapon.txt")
     add_custom_command(TARGET drift POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:drift>/data"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/data/weapons.txt"
-                "$<TARGET_FILE_DIR:drift>/data/weapons.txt" VERBATIM)
+                "$<TARGET_FILE_DIR:drift>/data/weapons.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/data/test-weapon.txt"
+                "$<TARGET_FILE_DIR:drift>/data/test-weapon.txt" VERBATIM)
     target_compile_definitions(drift PRIVATE DRIFT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
     add_executable(screens EXCLUDE_FROM_ALL tests/screens.cpp src/view.cpp)
-    target_link_libraries(screens PRIVATE model raylib)
+    target_link_libraries(screens PRIVATE checks raylib)
 endif()
 
-add_executable(defense_test tests/defense_test.cpp)
-target_link_libraries(defense_test PRIVATE model)
 foreach(scenario valid grid syntax numbers separators stream battle carry limits rewards)
     add_test(NAME defense.${scenario} COMMAND defense_test ${scenario})
 endforeach()

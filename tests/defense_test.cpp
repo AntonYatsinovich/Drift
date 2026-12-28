@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "suite.hpp"
 #include "game.hpp"
 #include "weapon.hpp"
 
@@ -187,25 +188,66 @@ void rewards() {
 }
 } // namespace
 
-int main(int argc, char **argv) {
-    const std::pair<const char *, void (*)()> cases[] = {
-        {"valid", valid},           {"grid", grid},
-        {"syntax", syntax},         {"numbers", numbers},
-        {"separators", separators}, {"stream", streamFailure},
-        {"battle", configToBattle}, {"carry", carry},
-        {"limits", limits},         {"rewards", rewards}};
+TestRun startTests(const std::filesystem::path &weapons) {
+    TestRun tests;
+    tests.cases = {
+        {"weapons", "Разбор оружия",
+         "Проверяем названия, допустимые параметры оружия и сообщения об ошибках.",
+         checkWeapons},
+        {"simulation", "Полёт и новый забег",
+         "Корабль получает опыт, ремонтируется и начинает заново после гибели.",
+         checkSimulation},
+        {"waves", "Волны и флагман",
+         "Проверяем смену волн, уклонение и обе фазы атаки флагмана.",
+         checkWaves},
+        {"defense.valid", "Корректные записи",
+         "Пробелы внутри имени сохраняются. Допустимые границы приняты.",
+         valid},
+        {"defense.grid", "2700 комбинаций",
+         "9 размеров залпа x 100 значений урона x 3 интервала стрельбы.",
+         grid},
+        {"defense.syntax", "Ошибки синтаксиса",
+         "Неверный тип, повторы имён и лишние поля должны вызывать ошибку.",
+         syntax},
+        {"defense.numbers", "Границы чисел",
+         "Отбрасываем дробный урон, переполнение и значения вне границ.",
+         numbers},
+        {"defense.separators", "Разделители полей",
+         "Поле 1.5 нельзя принять за два отдельных числа 1 и 0.5.",
+         separators},
+        {"defense.stream", "Сбой чтения",
+         "Повреждённый поток должен вызвать ошибку чтения.",
+         streamFailure},
+        {"defense.battle", "Оружие в бою",
+         "Проверяем переход от одного снаряда с уроном 7 к двум с уроном 3.",
+         configToBattle},
+        {"defense.carry", "Перенос опыта",
+         "55 XP дают два повышения подряд. На третьем уровне остаётся 7 XP.",
+         carry},
+        {"defense.limits", "Пределы улучшений",
+         "На пределе скорости и темпа доступны три разных улучшения.",
+         limits},
+        {"defense.rewards", "Награды за врагов",
+         "Два попадания в одну цель за шаг дают одну награду. Проверены 6 типов врагов.",
+         rewards},
+    };
+    addCliTests(tests.cases, weapons);
+    return tests;
+}
+
+void TestRun::advance() {
+    if (!running())
+        return;
+    auto &test = cases[done];
     try {
-        int ran = 0;
-        for (auto [name, run] : cases) {
-            if (argc == 1 || name == std::string(argv[1])) {
-                run();
-                std::cout << "OK " << name << '\n';
-                ++ran;
-            }
-        }
-        return ran == 0 ? 2 : 0;
-    } catch (const std::exception &e) {
-        std::cerr << e.what() << '\n';
-        return 1;
+        test.run();
+        ++passed;
+    } catch (const std::exception &error) {
+        test.error = error.what();
+    } catch (...) {
+        test.error = "Неизвестная ошибка";
     }
+    if (!test.error.empty() && passed == done)
+        selected = done;
+    ++done;
 }

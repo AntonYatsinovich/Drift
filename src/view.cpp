@@ -235,14 +235,68 @@ void View::menu(Vec pointer, const string &warning) const {
     DrawRectangleRec(launchButton, hover ? soft : WHITE);
     label("НАЧАТЬ ПОЛЁТ", 110, 463, 24, BLACK, 0, 2);
     label("ENTER", 420, 466, 19, BLACK, 1);
+    outlineButton(testButton, pointer, "ТЕСТЫ", "T");
     line({88, 595}, {1192, 595}, 1, faint);
     label("WASD   Движение", 90, 622, 20, soft);
     label("ЛКМ   Огонь", 362, 622, 20, soft);
     label("ПРОБЕЛ   Рывок", 594, 622, 20, soft);
     label("Q   Оружие", 850, 622, 20, soft);
     label("ESC   Пауза", 1190, 622, 20, soft, 1);
+    label("Игра  /  Антон Яцинович", 90, 660, 18, dim);
+    label("Интерфейс и тесты  /  Владислав Мустафаев", 1190, 660, 18, dim, 1);
     if (!warning.empty())
-        label(warning, 90, 666, 17, WHITE, 0, 1, 1100);
+        label(warning, 90, 691, 17, WHITE, 0, 1, 1100);
+}
+
+void View::outlineButton(Rectangle rect, Vec pointer, const char *name, const char *key) const {
+    bool hover = inside(pointer, rect);
+    if (hover)
+        DrawRectangleRec(rect, WHITE);
+    DrawRectangleLinesEx(rect, 1.5f, hover ? WHITE : soft);
+    float y = rect.y + rect.height / 2;
+    label(name, rect.x + 20, y - 11, 21, hover ? BLACK : WHITE, 0, 2);
+    label(key, rect.x + rect.width - 20, y - 10, 19, hover ? BLACK : soft, 1);
+}
+
+void View::testScreen(Vec pointer, const TestRun &tests) const {
+    label("ПРОВЕРКА ИГРЫ", 70, 46, 38, WHITE, 0, 3);
+    outlineButton(retryButton, pointer, "ПОВТОР", "R");
+    outlineButton(menuButton, pointer, "МЕНЮ", "ESC");
+    const auto count = tests.cases.size();
+    if (!count)
+        return;
+    const auto failed = tests.done - tests.passed;
+    string status = tests.running() ? "ВЫПОЛНЯЕТСЯ" : failed ? "ЕСТЬ ОШИБКИ" : "ВСЕ ТЕСТЫ ПРОЙДЕНЫ";
+    label(status, 71, 108, 20, WHITE, 0, 2);
+    label("Успешно " + to_string(tests.passed) + " / " + to_string(count) +
+              "     Ошибок " + to_string(failed), 1209, 108, 20, soft, 1);
+    DrawRectangle(70, 144, 1140, 3, faint);
+    DrawRectangle(70, 144, int(1140 * tests.done / count), 3, WHITE);
+    const size_t focus = tests.selected;
+    for (size_t i = 0; i < count; ++i) {
+        const auto &test = tests.cases[i];
+        auto row = testRow(i);
+        const bool hover = inside(pointer, row);
+        bool error = !test.error.empty();
+        if (error)
+            DrawRectangleRec(row, WHITE);
+        else if (hover || i == focus || i == tests.done)
+            DrawRectangleLinesEx(row, 1, i == focus ? WHITE : faint);
+        label((i < 9 ? "0" : "") + to_string(i + 1), row.x + 10, row.y + 11, 19,
+              error ? BLACK : dim);
+        label(test.title, row.x + 56, row.y + 10, 22, error ? BLACK : WHITE, 0, 1, 358);
+        string mark = i < tests.done ? (error ? "ОШИБКА" : "OK") : i == tests.done ? "..." : "-";
+        label(mark, row.x + row.width - 12, row.y + 11, 19, error ? BLACK : soft, 1, 2);
+    }
+    line({70, 591}, {1210, 591}, 1, faint);
+    const auto &test = tests.cases[focus];
+    label(test.id, 70, 609, 21, WHITE);
+    label("Выберите строку для подробностей", 1210, 609, 18, dim, 1);
+    string note = test.error;
+    if (note.empty())
+        note = test.description;
+    std::replace(note.begin(), note.end(), '\n', ' ');
+    label(note, 70, 649, 20, soft, 0, 1, 1140);
 }
 
 void View::world(const Game &game) const {
@@ -474,7 +528,8 @@ void View::overlay(const Game &game, Screen screen, Vec pointer) const {
           .5f);
 }
 
-void View::draw(const Game &game, Screen screen, Vec pointer, const string &warning) const {
+void View::draw(const Game &game, Screen screen, Vec pointer, const string &warning,
+                const TestRun &tests) const {
     BeginDrawing();
     ClearBackground(BLACK);
     auto camera = viewport();
@@ -484,6 +539,8 @@ void View::draw(const Game &game, Screen screen, Vec pointer, const string &warn
     BeginMode2D(camera);
     if (screen == Screen::Menu)
         menu(pointer, warning);
+    else if (screen == Screen::Tests)
+        testScreen(pointer, tests);
     else {
         world(game);
         if (screen == Screen::Playing) {

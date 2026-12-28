@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "suite.hpp"
 #include "weapon.hpp"
 
 #include <sstream>
@@ -14,7 +15,7 @@ void expectError(const std::string &line, const std::string &message) {
     CHECK(false);
 }
 
-int main() {
+void checkWeapons() {
     std::istringstream input("  weapon   \"Луч 2\"  1 1 0.05  \r\n\nweapon \"Веер\" 9 100 5");
     auto guns = Arsenal::read(input);
     CHECK(guns.size() == 2);

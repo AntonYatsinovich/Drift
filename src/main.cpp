@@ -7,11 +7,15 @@
 #include <sstream>
 
 namespace {
-std::vector<Weapon> loadWeapons(std::string &warning) {
+std::filesystem::path weaponPath() {
     namespace fs = std::filesystem;
     auto path = fs::path(DRIFT_DATA_DIR) / "weapons.txt";
     if (!fs::exists(path))
         path = fs::path(GetApplicationDirectory()) / "data" / "weapons.txt";
+    return path;
+}
+
+std::vector<Weapon> loadWeapons(const std::filesystem::path &path, std::string &warning) {
     try {
         std::ifstream input(path);
         if (!input)
@@ -35,7 +39,9 @@ Controls input(Vec pointer) {
 void run() {
     View view;
     std::string warning;
-    auto weapons = loadWeapons(warning);
+    const auto path = weaponPath();
+    auto weapons = loadWeapons(path, warning);
+    TestRun tests;
     Game game(weapons, 0);
     Screen screen = Screen::Menu;
     float accumulator = 0;
@@ -47,7 +53,22 @@ void run() {
         const bool back = IsKeyPressed(KEY_ESCAPE);
         if (screen == Screen::Menu && back)
             break;
-        if ((screen == Screen::Menu || screen == Screen::Results) &&
+        if (screen == Screen::Menu && (IsKeyPressed(KEY_T) || (click && inside(pointer, testButton)))) {
+            tests = startTests(path);
+            screen = Screen::Tests;
+        } else if (screen == Screen::Tests) {
+            if (back || (click && inside(pointer, menuButton))) {
+                screen = Screen::Menu;
+            } else if (IsKeyPressed(KEY_R) || (click && inside(pointer, retryButton))) {
+                tests = startTests(path);
+            } else {
+                if (click)
+                    for (size_t i = 0; i < tests.cases.size(); ++i)
+                        if (inside(pointer, testRow(i)))
+                            tests.selected = i;
+                tests.advance();
+            }
+        } else if ((screen == Screen::Menu || screen == Screen::Results) &&
             (enter || (screen == Screen::Menu && click && inside(pointer, launchButton)))) {
             game = Game(weapons, std::random_device{}());
             accumulator = 0;
@@ -90,7 +111,7 @@ void run() {
             HideCursor();
         if (screen != Screen::Playing && IsCursorHidden())
             ShowCursor();
-        view.draw(game, screen, pointer, warning);
+        view.draw(game, screen, pointer, warning, tests);
     }
 }
 } // namespace

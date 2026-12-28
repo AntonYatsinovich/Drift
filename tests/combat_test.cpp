@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "suite.hpp"
 #include "game.hpp"
 #include <algorithm>
 
@@ -146,7 +147,7 @@ void pacing() {
 }
 } // namespace
 
-int main() {
+void checkWaves() {
     escalation();
     fixedDirection(Type::Lancer);
     fixedDirection(Type::Sniper);

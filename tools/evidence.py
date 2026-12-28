@@ -130,8 +130,7 @@ def analysis(stages):
     profile = path / "tests.profdata"
     run(["xcrun", "llvm-profdata", "merge", "-sparse", *raw.glob("*.profraw"), "-o", profile])
     cmd = ["xcrun", "llvm-cov", "report", path / "defense_test", "-instr-profile", profile]
-    for binary in ["weapon_test", "game_test", "combat_test", "arsenal"]:
-        cmd.extend(["-object", path / binary])
+    cmd.extend(["-object", path / "arsenal"])
     files = ["src/weapon.cpp", "src/arsenal.cpp", "src/game.cpp", "src/combat.cpp"]
     record("05-coverage.txt", run(cmd + files))
     cmd[2] = "show"
